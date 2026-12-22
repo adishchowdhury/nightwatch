@@ -1,5 +1,9 @@
 # Tirion handoff prompts
 
+> **Note, 2026-12-23:** the product code now exists and was written by Claude Code, not Tirion
+> (see [ADR 0001](ADR/0001-built-without-tirion.md)). For Tirion to be the main build tool it has
+> to build the product itself. Say in the README whichever route you take.
+
 Paste one phase at a time into Tirion in the repository root. Paste the preamble once per new
 session. Keep the transcripts: they are your Tirion evidence. Commit after each phase.
 
