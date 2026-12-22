@@ -1,7 +1,7 @@
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["node_modules/**", "coverage/**", "docs/**", ".nightwatch/**", "runs/**"] },
+  { ignores: ["node_modules/**", "coverage/**", "dist/**", "docs/**", ".nightwatch/**", "runs/**"] },
   ...tseslint.configs.recommended,
   {
     rules: {

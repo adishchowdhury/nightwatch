@@ -21,7 +21,7 @@ export interface TaskData {
   observation: Observation;
   admission: Reason[];
   worker?: WorkerReceipt | null;
-  patch?: { admitted: boolean; reasons: Reason[]; files: string[]; treeSha: string };
+  patch?: { admitted: boolean; reasons: Reason[]; files: string[]; treeSha: string; text: string; truncated: boolean };
   localChecks?: LocalCheck[];
   candidate?: Candidate | null;
   readiness?: Readiness & { at: string };
@@ -173,8 +173,8 @@ export class Store {
     this.#insertEvent(runId, taskId, type, payload);
   }
 
-  events(runId: string): LedgerEvent[] {
-    const rows = this.#db.prepare("SELECT * FROM events WHERE run_id = ? ORDER BY seq").all(runId) as Row[];
+  events(runId: string, afterSeq = 0): LedgerEvent[] {
+    const rows = this.#db.prepare("SELECT * FROM events WHERE run_id = ? AND seq > ? ORDER BY seq").all(runId, afterSeq) as Row[];
     return rows.map((row) => ({
       seq: Number(row.seq),
       runId: String(row.run_id),
@@ -326,6 +326,12 @@ export class Store {
         .run(name, owner, now + ttlMs);
       return true;
     });
+  }
+
+  /** True while some holder's lease has not expired. */
+  leaseHeld(name: string): boolean {
+    const row = this.#db.prepare("SELECT expires_at FROM lease WHERE name = ?").get(name) as Row | undefined;
+    return row !== undefined && Number(row.expires_at) > this.#now().getTime();
   }
 
   releaseLease(name: string, owner: string): void {

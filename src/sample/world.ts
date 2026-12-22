@@ -117,6 +117,28 @@ export function createWorld(dir: string, extraFiles: Record<string, string> = {}
   });
 }
 
+/** Opens another sample pull request, branched from main. */
+export function addSamplePull(dir: string, branch: string, title: string, files: Record<string, string>): void {
+  const seed = join(dir, "seed");
+  git(seed, "checkout", "--quiet", "-B", branch, "main");
+  for (const [path, content] of Object.entries(files)) write(seed, path, content);
+  git(seed, "add", "--all");
+  git(seed, "commit", "--quiet", "-m", title);
+  git(seed, "push", "--quiet", join(dir, "origin.git"), branch);
+  const state = readState(dir);
+  const number = state.pulls.length + 1;
+  state.pulls.push({
+    ...state.pulls[0]!,
+    number,
+    title,
+    url: `sample://pull/${number}`,
+    headRef: branch,
+    headSha: git(seed, "rev-parse", "HEAD")
+  });
+  writeState(dir, state);
+  git(seed, "checkout", "--quiet", "feature/discount");
+}
+
 /** Adds a commit to the source branch, as its author would. */
 export function pushToSourcePull(dir: string): void {
   const seed = join(dir, "seed");
@@ -176,8 +198,7 @@ export class SampleGitHub implements GitHubPort {
   }
 
   async listCheckRuns(_repo: string, sha: string): Promise<CheckRun[]> {
-    const source = readState(this.#dir).pulls[0];
-    const failed = sha === source?.headSha;
+    const failed = readState(this.#dir).pulls.some((pull) => pull.headSha === sha && !pull.headRef.startsWith("nightwatch/"));
     return [
       {
         name: "test",

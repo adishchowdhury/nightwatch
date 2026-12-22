@@ -89,9 +89,9 @@ async function verify(deps: Deps, task: Task): Promise<string> {
     return "worker incomplete";
   }
   const ws = deps.workspaces.paths(id, task.headSha);
-  const { treeSha, files } = await deps.workspaces.diff(ws);
+  const { treeSha, files, text, truncated } = await deps.workspaces.diff(ws);
   const admission = admitPatch(files, deps.config.repo.policy);
-  const patch = { ...admission, files: files.map((file) => file.path), treeSha };
+  const patch = { ...admission, files: files.map((file) => file.path), treeSha, text, truncated };
   deps.store.transition(task.taskId, "PATCH_RECORDED", { data: { patch } });
   if (!admission.admitted) {
     const why = `Patch refused: ${admission.reasons.map((reason) => `${reason.code} (${reason.detail})`).join(", ")}`;

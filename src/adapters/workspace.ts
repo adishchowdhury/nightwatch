@@ -4,7 +4,7 @@
  */
 import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { tail } from "../domain/redact.ts";
+import { redact, tail } from "../domain/redact.ts";
 import type { DiffFile, LocalCheck, LocalCommand } from "../domain/types.ts";
 import { baseEnv, exec } from "./exec.ts";
 import { UpstreamError } from "./ports.ts";
@@ -12,6 +12,8 @@ import { UpstreamError } from "./ports.ts";
 const SHA = /^[0-9a-f]{40}$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const GIT_TIMEOUT_MS = 120_000;
+/** How much of a repair diff is kept for review in the console. */
+const MAX_DIFF_CHARS = 60_000;
 
 export interface RemoteAccess {
   url: string;
@@ -100,7 +102,7 @@ export class GitWorkspaces {
   }
 
   /** Stages everything the worker left and describes it against the source head. */
-  async diff(ws: Workspace): Promise<{ treeSha: string; files: DiffFile[] }> {
+  async diff(ws: Workspace): Promise<{ treeSha: string; files: DiffFile[]; text: string; truncated: boolean }> {
     await this.#git(ws, ["add", "--all"]);
     const treeSha = requireSha((await this.#git(ws, ["write-tree"])).trim());
     const range = ["--cached", "--no-renames", "--no-ext-diff", "--no-textconv", ws.headSha];
@@ -125,7 +127,8 @@ export class GitWorkspaces {
         .map((line) => line.slice(1));
       files.push({ path, status, oldMode, newMode, addedLines: patch.includes("\n@@") ? addedLines : [], ...stats });
     }
-    return { treeSha, files };
+    const full = redact(await this.#git(ws, ["diff", ...range]));
+    return { treeSha, files, text: full.slice(0, MAX_DIFF_CHARS), truncated: full.length > MAX_DIFF_CHARS };
   }
 
   /** Runs the fixed checks on a fresh export of exactly the tree that would be published. */

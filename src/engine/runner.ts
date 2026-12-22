@@ -39,7 +39,11 @@ export async function runLoop(deps: Deps, options: LoopOptions = {}): Promise<vo
     throw new Error("Another runner holds this state directory");
   }
   // A worker call can outlast the lease, so it is renewed on a timer, not per tick.
-  const heartbeat = setInterval(() => store.acquireLease(LEASE, owner, LEASE_MS), LEASE_MS / 3);
+  // It also records that the process is alive while a long call holds up the tick.
+  const heartbeat = setInterval(() => {
+    store.acquireLease(LEASE, owner, LEASE_MS);
+    store.record(run.runId, null, "heartbeat", { busy: true });
+  }, LEASE_MS / 3);
   const deadline = options.minutes === undefined ? Infinity : deps.now().getTime() + options.minutes * 60_000;
   try {
     while (!options.signal?.aborted) {
