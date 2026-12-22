@@ -11,12 +11,61 @@ preflight. Only rows marked **verified** were run. Everything else is open.
 | Omega 1.9.0 (workflow, checkpoint, tool journal, CLI runner) | **verified, model-free** | probes below |
 | Omega agent roles and handoffs | **not verified** | exports exist; needs a model provider |
 | Omega schedules | **not verified** | exports exist |
-| Tirion CLI | **not installed, not verified** | the installer was not run in this container |
-| SonarQube Cloud | **not verified** | `sonarcloud.io` blocked by the container's network policy |
+| Tirion CLI | **not installed, not verified** | installer not run here; headless flags read from the official docs |
+| SonarQube Cloud | **not verified against a project** | public API description read; no project exists yet |
 | GitHub app repo | **verified** | `adishchowdhury/nightwatch`, public, created 2026-12-22T17:33:05Z, numeric id 1507504477 |
 | Demo target repo | **not set up** | |
 | Branch protection, CI, quality gate | **not set up** | |
-| Official rules and judging page | **not verified** | `www.wemakedevs.org` blocked; the kit's summary is taken as is |
+| Official rules and judging page | **read** | see below |
+
+## Official rules (read 2026-12-22 from wemakedevs.org/hackathons/nightshift and /rules)
+
+The deadline (Dec 23, 11:59 PM IST), the 6-hour unattended run, the 3-minute video and the
+25/25/20/20/10 scorecard match the build kit. These points the kit omits or understates:
+
+- The repo needs an **open-source license**. It has none yet.
+- Tirion must be the **main** build tool, and the README must **list any other tools used**.
+- "For the top finalists, the judges run the pull-the-plug test themselves."
+- The run log goes in a `runs/` folder in the repo.
+- The main branch must pass "the event's SonarQube quality gate". The gate must not be
+  changed or weakened.
+- Answering a question from the agents during the run counts as touching them.
+- Faked logs, staged demos or recycled projects mean disqualification.
+
+## Tirion headless (documented at tirioncode.com/reference, not run)
+
+`tirion --prompt -` reads the prompt from stdin. `--cd DIR`, `--format result-json`,
+`--result-file FILE`, `--timeout SECONDS`, `--max-model-requests N`, `--no-subagents`,
+`--access manual|workspace|auto|full`, `--shell-sandbox required|best-effort|off|external`,
+`--allow-network[=hosts|deny]`, `--output-schema`.
+
+- The default `--prompt-permission-mode` is **`allow-and-record`**. Always pass `fail-on-ask`.
+- The default shell sandbox is `best-effort`, which can run unconfined. Pass `required`.
+- `--prompt '!command'` runs a shell command **outside** the sandbox. It applies to text
+  typed on the command line, so never put PR, log or Sonar text in argv. Use stdin.
+- Registry downloads stay possible under `workspace` access unless `--allow-network=deny`.
+- For untrusted repository code, the docs say to set `hide_credentials_from_commands = true`
+  under `[permissions.shell_sandbox]`.
+- In `result-json`, read `outcome.status` (completed, incomplete, failed, cancelled) and
+  `final_text`. `exit_classification` is one of success, incomplete, failure,
+  permission_fail, structured_output_invalid, budget_cap, connection_lost, cancelled.
+- Exit codes: 0, 1, 2/3 (bad arguments or session), 75 (provider connection), 130/143.
+- The session id is printed on stderr at startup.
+
+## SonarQube Cloud API (public `api/webservices`, not run against a project)
+
+| Endpoint | Parameters | Use |
+|---|---|---|
+| `api/project_pull_requests/list` | `project` | the documented example returns `commit.sha` and `status.qualityGateStatus` per PR |
+| `api/qualitygates/project_status` | `pullRequest` or `analysisId`, `projectKey` | gate status and conditions with `errorThreshold` and `actualValue` |
+| `api/project_analyses/search` | `project`, `branch` | the example returns `revision` (commit SHA) per analysis |
+| `api/issues/search` | `componentKeys`, `pullRequest` | findings to feed back to the repair step |
+| `api/ce/task` | `id` | scanner task completion |
+
+Candidate correlation to try first: require `commit.sha` from the PR list to equal the
+candidate SHA, read `project_status` for that PR, then read the PR list again and require
+the same SHA. Anything else is UNKNOWN. This rests on a documentation example: confirm it
+on the demo target before relying on it.
 
 ## Omega: verified facts
 
@@ -91,10 +140,10 @@ and `$HOME/.tirion`), so overriding `HOME` may sign the worker out. Check this f
 ## Open items, in order
 
 1. Tirion: install, sign in, `tirion --version`, `tirion --help`, one headless edit in a
-   throwaway directory. Record the real flags and result schema here.
+   throwaway directory. Compare the real flags and result schema with the section above.
 2. A model provider for the Omega agent roles (handoffs need one). A scripted model does not
    count for a live run.
-3. SonarQube Cloud: confirm PR analysis works on your plan, and how to tie a verdict to a
-   commit SHA.
+3. SonarQube Cloud: confirm PR analysis works on your plan and that the PR list returns the
+   candidate's commit SHA.
 4. A machine that stays awake and online for at least 6h30m. This cloud container does not
    qualify: it is reclaimed after inactivity.

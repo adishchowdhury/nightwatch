@@ -18,5 +18,7 @@ them. Never paste a token into a chat or commit it.
       read/write; checks, commit statuses and actions read.
 - [ ] **Branch protection** on both default branches: required CI and Sonar checks, review
       required, no force push. Do this after the first CI run, so the check names exist.
-- [ ] **Read the official rules** yourself (link in the runbook): deadline, the unattended
-      run condition and the video limit.
+- [ ] **License.** Choose one and add `LICENSE`. The rules require an open-source license.
+- [ ] **Register** on the hackathon page, if you have not.
+- [ ] **Submission extras.** Feedback form, `runs/` log in the repo, Omega star and social
+      posts if you want those prizes.

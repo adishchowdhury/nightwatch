@@ -13,12 +13,14 @@ code yet.**
 |---|---|---|---|
 | R1 | Unattended run needs 6h+ before 2026-12-23 23:59 IST | open | host machine chosen tonight; launch cutoff in section 5 |
 | R2 | Tirion not yet installed or signed in | **blocker** | operator, first |
-| R3 | SonarQube PR analysis and SHA correlation unproven | open | prove on the demo target before building the gate code |
+| R3 | SonarQube PR analysis and SHA correlation unproven | candidate path found in API docs | prove it on the demo target before building the gate code |
 | R4 | Omega handoffs need a model key or local model | open | choose before Phase T2 |
 | R5 | A step killed mid-effect is refused on resume | verified | reconcile-then-act tools, see `INTEGRATION_NOTES.md` |
 | R6 | No real worker isolation yet | open | owner-written demo repo only; say so in the README |
 | R7 | PRs opened with the Actions `GITHUB_TOKEN` may not trigger CI | open | use a fine-grained PAT; verify with one candidate PR |
 | R8 | Nothing to repair during the run | open | have the source PRs open before launch |
+| R9 | Rules require an open-source license | open | owner picks one before submitting |
+| R10 | Judges may run the pull-the-plug test themselves | open | T2 ships a one-command recovery test that needs no private credentials |
 
 ## 3. Vertical slice, in dependency order
 

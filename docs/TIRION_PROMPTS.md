@@ -36,6 +36,8 @@ the Omega tool journal with a run id that survives restart. Every side-effecting
 reconciles external state before acting and is marked `idempotent`, or is left unmarked and
 its "indeterminate" refusal maps to `NEEDS_HUMAN`. Prove it with a test that SIGKILLs a real
 child process at each effect boundary (I16–I19) using adapters clearly named as fakes.
+Also provide `npm run demo:pull-the-plug`: a clearly labelled fixture run that a judge can
+run without our credentials, kill, restart, and see that finished steps are not repeated.
 Before writing handoffs, run a small smoke test of Omega handoffs with the configured model
 and record the result in `INTEGRATION_NOTES.md`.
 
@@ -45,14 +47,19 @@ GitHub discovery for same-repository PRs on the allowlisted repo; per-task works
 worker through Omega's `CommandSubagentRunner`, prompt on stdin, bounded time and output, no
 GitHub or Sonar credential in its environment; measured git diff checked against policy;
 fixed allowlisted local checks; companion PR on an agent-owned branch with a stable marker,
-never force-pushed. First run `tirion --help`, confirm the real headless flags and result
-schema, and check that the worker can still authenticate with its environment isolated.
+never force-pushed. First run `tirion --help` and compare it with the headless section of
+`INTEGRATION_NOTES.md`. Start from: `--cd <workspace> --prompt - --format result-json
+--prompt-permission-mode fail-on-ask --access workspace --shell-sandbox required
+--allow-network=deny --no-subagents --max-model-requests <n> --timeout <s>`. Untrusted text
+goes on stdin only, after fixed instruction text, never in argv. Check that the worker can
+still authenticate with its environment isolated.
 Tests: I02, I03, I09–I11, I15, U16, U17.
 
 ## T4 — Sonar gate
 
-Tie the Sonar verdict to the exact candidate SHA as SRS section 7 describes. Record the
-real evidence chain in `INTEGRATION_NOTES.md`. If it cannot be proven, return UNKNOWN. Never
+Tie the Sonar verdict to the exact candidate SHA as SRS section 7 describes, starting from
+the correlation in `INTEGRATION_NOTES.md`.
+Record the real evidence chain in `INTEGRATION_NOTES.md`. If it cannot be proven, return UNKNOWN. Never
 use the main-branch status. Feed real failed conditions back to the repair step, within the
 attempt limit. Tests: I04, I13, I14, U12, U15.
 

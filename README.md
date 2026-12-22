@@ -37,7 +37,8 @@ node docs/probes/omega-resume-probe.mjs
 node docs/probes/omega-worker-probe.mjs
 ```
 
-## Authorship
+## Tools used
 
-The product code is to be written with Tirion. The specifications came from the project's
-build kit. The plan, prompts, integration notes and probes were written with Claude.
+The product code is to be written with Tirion, the main build tool. Also used: Claude Code
+(planning, review, the integration notes, the verification probes and repository setup).
+The specifications came from the project's build kit.
