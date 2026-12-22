@@ -16,7 +16,7 @@ describe("identity", () => {
   test("attempt, branch and marker derive from the task", () => {
     const id = taskId("1", 7, HEAD);
     assert.equal(attemptId(id, 2), `${id}-a2`);
-    assert.equal(candidateBranch("nightwatch/", 7, id), `nightwatch/pr-7-${id.slice(0, 8)}`);
+    assert.equal(candidateBranch("nightwatch/", 7, id, 2), `nightwatch/pr-7-${id.slice(0, 8)}-a2`);
     assert.match(pullMarker(id), new RegExp(id));
   });
 });

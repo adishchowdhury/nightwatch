@@ -13,8 +13,9 @@ export function attemptId(task: string, ordinal: number): string {
   return `${task}-a${ordinal}`;
 }
 
-export function candidateBranch(prefix: string, prNumber: number, task: string): string {
-  return `${prefix}pr-${prNumber}-${task.slice(0, 8)}`;
+/** One branch per attempt, so a retry never has to overwrite an earlier push. */
+export function candidateBranch(prefix: string, prNumber: number, task: string, attempt: number): string {
+  return `${prefix}pr-${prNumber}-${task.slice(0, 8)}-a${attempt}`;
 }
 
 export function pullMarker(task: string): string {
