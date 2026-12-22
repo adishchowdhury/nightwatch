@@ -11,6 +11,22 @@
   "dependencies": {
     "@future-agi/omega-core": "1.9.0",
     "@future-agi/omega-memory": "1.9.0",
-    "@future-agi/omega-sdk": "1.9.0"
+    "@future-agi/omega-sdk": "1.9.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.ts\"",
+    "coverage": "node -e \"require('fs').mkdirSync('coverage',{recursive:true})\" && node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"tests/**/*.test.ts\"",
+    "preflight": "node --disable-warning=ExperimentalWarning src/cli.ts preflight",
+    "runner": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "demo:pull-the-plug": "node --disable-warning=ExperimentalWarning src/demo/pull-the-plug.ts"
   }
 }
