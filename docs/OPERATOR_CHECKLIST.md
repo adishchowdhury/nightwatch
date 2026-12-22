@@ -18,7 +18,8 @@ them. Never paste a token into a chat or commit it.
       read/write; checks, commit statuses and actions read.
 - [ ] **Branch protection** on both default branches: required CI and Sonar checks, review
       required, no force push. Do this after the first CI run, so the check names exist.
-- [ ] **License.** Choose one and add `LICENSE`. The rules require an open-source license.
+- [x] **License.** MIT, in `LICENSE`.
+- [ ] **Merge to `main`.** Judges and the quality gate look at `main`, not the development branch.
 - [ ] **Register** on the hackathon page, if you have not.
 - [ ] **Submission extras.** Feedback form, `runs/` log in the repo, Omega star and social
       posts if you want those prizes.

@@ -2,6 +2,7 @@
   "name": "nightwatch",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Autonomous pull-request recovery engineer. Night Shift hackathon.",
   "type": "module",
   "engines": {

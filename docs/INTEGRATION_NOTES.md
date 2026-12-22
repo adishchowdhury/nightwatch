@@ -23,7 +23,7 @@ preflight. Only rows marked **verified** were run. Everything else is open.
 The deadline (Dec 23, 11:59 PM IST), the 6-hour unattended run, the 3-minute video and the
 25/25/20/20/10 scorecard match the build kit. These points the kit omits or understates:
 
-- The repo needs an **open-source license**. It has none yet.
+- The repo needs an **open-source license**. MIT was added in `LICENSE`.
 - Tirion must be the **main** build tool, and the README must **list any other tools used**.
 - "For the top finalists, the judges run the pull-the-plug test themselves."
 - The run log goes in a `runs/` folder in the repo.

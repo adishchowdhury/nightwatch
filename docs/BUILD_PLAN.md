@@ -19,7 +19,7 @@ code yet.**
 | R6 | No real worker isolation yet | open | owner-written demo repo only; say so in the README |
 | R7 | PRs opened with the Actions `GITHUB_TOKEN` may not trigger CI | open | use a fine-grained PAT; verify with one candidate PR |
 | R8 | Nothing to repair during the run | open | have the source PRs open before launch |
-| R9 | Rules require an open-source license | open | owner picks one before submitting |
+| R9 | Rules require an open-source license | MIT added on the development branch | merge to `main` before submitting |
 | R10 | Judges may run the pull-the-plug test themselves | open | T2 ships a one-command recovery test that needs no private credentials |
 
 ## 3. Vertical slice, in dependency order

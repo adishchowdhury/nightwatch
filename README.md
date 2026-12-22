@@ -42,3 +42,7 @@ node docs/probes/omega-worker-probe.mjs
 The product code is to be written with Tirion, the main build tool. Also used: Claude Code
 (planning, review, the integration notes, the verification probes and repository setup).
 The specifications came from the project's build kit.
+
+## License
+
+[MIT](LICENSE)
