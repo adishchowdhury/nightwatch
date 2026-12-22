@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+*.log
+!runs/**/*.log
+
+# Secrets and live state
+.env
+.env.*
+!.env.example
+.nightwatch/
+.omega/
+*.sqlite
+*.sqlite-*
+
+# Only sanitized, inspected evidence is committed under runs/
+runs/**/raw/
