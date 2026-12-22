@@ -1,6 +1,7 @@
 /** Operator configuration. Unknown keys and missing values stop the runner. */
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { REPO_NAME } from "../adapters/github.ts";
 
 const relativePrefix = z
   .string()
@@ -32,7 +33,7 @@ export const configSchema = z.strictObject({
   pollSeconds: z.number().int().min(1).max(3600).default(60),
   gateTimeoutMinutes: z.number().int().min(1).max(240).default(30),
   repo: z.strictObject({
-    fullName: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+    fullName: z.string().regex(REPO_NAME, "must be owner/name"),
     /**
      * The operator's statement that they wrote and reviewed this repository. Its tests run on
      * this machine without a container, so no other repository is accepted.

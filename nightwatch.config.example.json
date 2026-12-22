@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "stateDir": ".nightwatch",
+  "pollSeconds": 60,
+  "gateTimeoutMinutes": 30,
+  "repo": {
+    "fullName": "your-name/nightwatch-demo-target",
+    "ownedFixture": true,
+    "sonarProjectKey": "your-name_nightwatch-demo-target",
+    "policy": {
+      "version": "2026-12-23",
+      "allowedPaths": ["src/", "tests/"],
+      "maxFiles": 4,
+      "maxChangedLines": 150,
+      "maxAttempts": 2,
+      "branchPrefix": "nightwatch/rescue/",
+      "requiredChecks": [{ "name": "build", "appSlug": "github-actions" }],
+      "localCommands": [{ "name": "test", "argv": ["node", "--test"], "timeoutMs": 300000 }]
+    }
+  },
+  "worker": {
+    "binary": "tirion",
+    "maxModelRequests": 30,
+    "timeoutMinutes": 15,
+    "passEnv": ["HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"]
+  }
+}

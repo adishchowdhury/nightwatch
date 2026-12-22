@@ -92,6 +92,11 @@ export class SonarCloud implements SonarPort {
     }
   }
 
+  /** Fails unless the token can read this project. */
+  async ping(projectKey: string): Promise<void> {
+    await this.#http.get(`/api/project_pull_requests/list?project=${encodeURIComponent(projectKey)}`, pullsSchema);
+  }
+
   async findings(projectKey: string, prNumber: number): Promise<Finding[]> {
     const path =
       `/api/issues/search?componentKeys=${encodeURIComponent(projectKey)}` + `&pullRequest=${prNumber}&resolved=false&ps=50`;

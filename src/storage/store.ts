@@ -312,12 +312,12 @@ export class Store {
     });
   }
 
-  /** One live worker per name. An expired lease can be taken over. */
-  acquireLease(name: string, owner: string, ttlMs: number): boolean {
+  /** One live worker per name. An expired lease, or one whose holder is gone, can be taken over. */
+  acquireLease(name: string, owner: string, ttlMs: number, isGone: (holder: string) => boolean = () => false): boolean {
     return this.#atomically(() => {
       const now = this.#now().getTime();
       const row = this.#db.prepare("SELECT * FROM lease WHERE name = ?").get(name) as Row | undefined;
-      if (row && String(row.owner) !== owner && Number(row.expires_at) > now) return false;
+      if (row && String(row.owner) !== owner && Number(row.expires_at) > now && !isGone(String(row.owner))) return false;
       this.#db
         .prepare(
           `INSERT INTO lease VALUES (?,?,?) ON CONFLICT(name)

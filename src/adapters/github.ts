@@ -4,7 +4,8 @@ import type { CheckRun, PullSummary, RepoInfo } from "../domain/types.ts";
 import { JsonHttp, type Fetch } from "./http.ts";
 import { UpstreamError, type GitHubPort } from "./ports.ts";
 
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+/** owner/name, where neither part is "." or "..": those would change the request path. */
+export const REPO_NAME = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/;
 const PAGE = 100;
 const MAX_PAGES = 5;
 
@@ -80,7 +81,7 @@ export class GitHubRest implements GitHubPort {
   }
 
   #path(repo: string, rest = ""): string {
-    if (!REPO.test(repo)) throw new UpstreamError("rejected", "Not an owner/name repository");
+    if (!REPO_NAME.test(repo)) throw new UpstreamError("rejected", "Not an owner/name repository");
     return `/repos/${repo}${rest}`;
   }
 
