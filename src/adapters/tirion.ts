@@ -14,6 +14,7 @@ const resultSchema = z.object({
   outcome: z.object({ status: z.string() }),
   sandbox_degraded: z.boolean(),
   approval_bypass: z.boolean(),
+  final_text: z.string().optional(),
   session_id: z.string().optional(),
   error: z.string().optional()
 });
@@ -44,7 +45,8 @@ export function tirionArgs(options: Pick<TirionOptions, "maxModelRequests" | "ti
     "--timeout",
     String(options.timeoutSeconds),
     "--no-subagents",
-    "--no-memory-auto-save"
+    "--no-memory-auto-save",
+    "--allow-network=deny"
   ];
 }
 
@@ -62,7 +64,7 @@ export function readResult(stdout: string, exitCode: number): Pick<WorkerReceipt
   const record = parsed.data;
   const sessionId = record.session_id ?? null;
   const problem =
-    exitCode !== 0 || record.exit_code !== 0 || record.outcome.status === "failed"
+    exitCode !== 0 || record.exit_code !== 0 || record.outcome.status !== "completed"
       ? (record.error ?? `status ${record.outcome.status}, exit ${exitCode}`)
       : record.sandbox_degraded
         ? "The command sandbox was degraded"
@@ -70,7 +72,7 @@ export function readResult(stdout: string, exitCode: number): Pick<WorkerReceipt
           ? "An approval was bypassed"
           : null;
   if (problem) return { outcome: "failed", sessionId, summary: tail(problem, 600) };
-  return { outcome: "completed", sessionId, summary: `Tirion finished with status ${record.outcome.status}` };
+  return { outcome: "completed", sessionId, summary: tail(record.final_text ?? "Tirion reported no final text", 1000) };
 }
 
 export class TirionWorker implements WorkerPort {

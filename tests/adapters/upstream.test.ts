@@ -133,7 +133,8 @@ describe("Tirion adapter", () => {
     JSON.stringify({
       schema_version: 1,
       exit_code: 0,
-      outcome: { status: "done" },
+      outcome: { status: "completed" },
+      final_text: "Fixed the discount.",
       sandbox_degraded: false,
       approval_bypass: false,
       ...extra
@@ -144,11 +145,15 @@ describe("Tirion adapter", () => {
     assert.match(args, /--shell-sandbox required/);
     assert.match(args, /--prompt-permission-mode fail-on-ask/);
     assert.match(args, /--no-subagents/);
-    assert.ok(!args.includes("--allow-network"));
+    assert.match(args, /--allow-network=deny/);
   });
 
   test("counts a run as completed only on a clean, confined success", () => {
+    assert.equal(readResult(record(), 0).summary, "Fixed the discount.");
     assert.equal(readResult(record(), 0).outcome, "completed");
+    for (const status of ["incomplete", "cancelled", "something_new"]) {
+      assert.equal(readResult(record({ outcome: { status } }), 0).outcome, "failed", status);
+    }
     assert.equal(readResult(record(), 1).outcome, "failed");
     assert.equal(readResult(record({ outcome: { status: "failed" }, error: "no provider" }), 0).summary, "no provider");
     assert.equal(readResult(record({ sandbox_degraded: true }), 0).outcome, "failed");
