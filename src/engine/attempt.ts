@@ -40,8 +40,7 @@ async function prepare(deps: Deps, task: Task): Promise<string> {
     attempt: task.attempt,
     checks: baseline.map((check) => ({ name: check.name, status: check.status }))
   });
-  writeFileSync(join(ws.root, "baseline.json"), JSON.stringify(baseline));
-  deps.store.transition(task.taskId, "WORKSPACE_READY");
+  deps.store.transition(task.taskId, "WORKSPACE_READY", { data: { baseline } });
   return "workspace ready";
 }
 
@@ -58,12 +57,13 @@ async function repair(deps: Deps, task: Task): Promise<string> {
     });
   }
   deps.store.transition(task.taskId, "REPAIRING");
-  // Always from a clean copy: a half-written patch from a killed call is never kept.
-  const ws = await deps.workspaces.prepare(id, task.headSha);
-  const baseline = await deps.workspaces.check(ws, await deps.workspaces.headTree(ws), deps.config.repo.policy.localCommands);
+  // A half-written patch from a killed call is never kept: start again from a clean copy.
+  const existing = deps.workspaces.paths(id, task.headSha);
+  const ws = interrupted || !existsSync(existing.files) ? await deps.workspaces.prepare(id, task.headSha) : existing;
+  const current = deps.store.getTask(task.taskId);
   const receipt = await deps.worker.repair({
     workspace: ws.files,
-    prompt: repairPrompt(deps.store.getTask(task.taskId), deps.config.repo.policy, baseline),
+    prompt: repairPrompt(current, deps.config.repo.policy, current.data.baseline ?? []),
     label: id
   });
   await deps.onBoundary?.("repair_unrecorded");
@@ -89,6 +89,7 @@ async function verify(deps: Deps, task: Task): Promise<string> {
     return "worker incomplete";
   }
   const ws = deps.workspaces.paths(id, task.headSha);
+  if (deps.workspaces.hasNestedGit(ws)) return needsHuman(deps, task, "Patch refused: the worker created a .git entry");
   const { treeSha, files, text, truncated } = await deps.workspaces.diff(ws);
   const admission = admitPatch(files, deps.config.repo.policy);
   const patch = { ...admission, files: files.map((file) => file.path), treeSha, text, truncated };
@@ -142,7 +143,7 @@ async function publish(deps: Deps, task: Task): Promise<string> {
 
   const pushKey = `push:${id}`;
   if (store.intend(task, "push", pushKey, { branch, commitSha }).effect.doneAt === null) {
-    const remote = await workspaces.remoteBranchSha(ws, branch);
+    const remote = await workspaces.remoteBranchSha(branch);
     if (remote === commitSha) store.confirm(task, pushKey, { branch, commitSha }, "reconciled");
     else if (remote !== null) return needsHuman(deps, task, `Branch ${branch} already holds another commit`);
     else {

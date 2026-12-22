@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { attemptId, candidateBranch, pullMarker, taskId } from "../../src/domain/identity.ts";
 import { admitPatch, admitSource, pathViolation } from "../../src/domain/policy.ts";
-import { redact, tail } from "../../src/domain/redact.ts";
+import { redact, redactedJson, tail } from "../../src/domain/redact.ts";
 import { alreadyPast, canTransition } from "../../src/domain/transitions.ts";
 import { diffFile, HEAD, observation, policy } from "../helpers/fixtures.ts";
 
@@ -131,5 +131,19 @@ describe("redaction", () => {
   test("redacts before cutting", () => {
     const secret = "s".repeat(40);
     assert.ok(!tail(`${secret} end`, 10, [secret]).includes("sss"));
+  });
+});
+
+describe("stored JSON", () => {
+  test("stays readable when a value looks like a credential", () => {
+    const value = {
+      header: "Authorization: Bearer abc.def.ghi",
+      link: "https://example.com/a?token=123",
+      pair: ["https://example.com", "someone@example.com"]
+    };
+    const stored = JSON.parse(redactedJson(value)) as typeof value;
+    assert.equal(stored.header, "Authorization: [redacted]");
+    assert.deepEqual(stored.pair, value.pair);
+    assert.ok(!stored.link.includes("123"));
   });
 });

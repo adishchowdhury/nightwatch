@@ -19,6 +19,11 @@ export function redact(text: string, secrets: readonly string[] = []): string {
   return result;
 }
 
+/** JSON with every string redacted. Redacting the finished text could break its syntax. */
+export function redactedJson(value: unknown): string {
+  return JSON.stringify(value, (_key, entry: unknown) => (typeof entry === "string" ? redact(entry) : entry));
+}
+
 /** The last `limit` characters, redacted first so a cut cannot expose half a token. */
 export function tail(text: string, limit: number, secrets: readonly string[] = []): string {
   const clean = redact(text, secrets);

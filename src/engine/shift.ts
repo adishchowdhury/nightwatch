@@ -74,7 +74,12 @@ async function discoverOne(deps: Deps, repoId: string, pull: PullSummary): Promi
 export async function discover(deps: Deps): Promise<void> {
   const repo = await deps.github.getRepo(deps.config.repo.fullName);
   for (const pull of await deps.github.listOpenPulls(deps.config.repo.fullName)) {
-    await discoverOne(deps, repo.id, pull);
+    try {
+      await discoverOne(deps, repo.id, pull);
+    } catch (error) {
+      if (!(error instanceof UpstreamError)) throw error;
+      deps.store.record(deps.run.runId, null, "discovery.error", { pr: pull.number, error: error.message });
+    }
   }
 }
 

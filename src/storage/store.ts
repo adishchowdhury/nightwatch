@@ -3,7 +3,7 @@
  * where a workflow can restart. Every state change and its event commit together.
  */
 import { DatabaseSync } from "node:sqlite";
-import { redact } from "../domain/redact.ts";
+import { redactedJson } from "../domain/redact.ts";
 import { alreadyPast, canTransition } from "../domain/transitions.ts";
 import type { LocalCheck, Mode, Observation, Reason, TaskStatus, WorkerReceipt } from "../domain/types.ts";
 import type { Readiness } from "../domain/readiness.ts";
@@ -22,6 +22,8 @@ export interface TaskData {
   admission: Reason[];
   worker?: WorkerReceipt | null;
   patch?: { admitted: boolean; reasons: Reason[]; files: string[]; treeSha: string; text: string; truncated: boolean };
+  /** The same checks run on the source head, before any repair. */
+  baseline?: LocalCheck[];
   localChecks?: LocalCheck[];
   candidate?: Candidate | null;
   readiness?: Readiness & { at: string };
@@ -166,7 +168,7 @@ export class Store {
   #insertEvent(runId: string, taskId: string | null, type: string, payload: unknown): void {
     this.#db
       .prepare("INSERT INTO events(run_id, task_id, type, at, payload) VALUES (?,?,?,?,?)")
-      .run(runId, taskId, type, this.#stamp(), redact(JSON.stringify(payload ?? {})));
+      .run(runId, taskId, type, this.#stamp(), redactedJson(payload ?? {}));
   }
 
   record(runId: string, taskId: string | null, type: string, payload: unknown = {}): void {
@@ -227,7 +229,7 @@ export class Store {
           observation.pull.headSha,
           "DISCOVERED",
           1,
-          redact(JSON.stringify(input.data)),
+          redactedJson(input.data),
           at,
           at
         );
@@ -243,7 +245,7 @@ export class Store {
   #write(task: Task, status: TaskStatus, attempt: number, data: TaskData): void {
     this.#db
       .prepare("UPDATE tasks SET status = ?, attempt = ?, data = ?, updated_at = ? WHERE task_id = ?")
-      .run(status, attempt, redact(JSON.stringify(data)), this.#stamp(), task.taskId);
+      .run(status, attempt, redactedJson(data), this.#stamp(), task.taskId);
   }
 
   update(taskId: string, patch: Partial<TaskData>): Task {
@@ -295,7 +297,7 @@ export class Store {
       if (existing) return { effect: existing, interrupted: existing.doneAt === null };
       this.#db
         .prepare("INSERT INTO effects VALUES (?,?,?,?,NULL,?,NULL)")
-        .run(key, task.taskId, kind, redact(JSON.stringify(request)), this.#stamp());
+        .run(key, task.taskId, kind, redactedJson(request), this.#stamp());
       this.#insertEvent(task.runId, task.taskId, `effect.intent`, { kind, key });
       return { effect: this.effect(key)!, interrupted: false };
     });
@@ -305,7 +307,7 @@ export class Store {
     this.#atomically(() => {
       const { changes } = this.#db
         .prepare("UPDATE effects SET receipt = ?, done_at = ? WHERE key = ? AND done_at IS NULL")
-        .run(redact(JSON.stringify(receipt)), this.#stamp(), key);
+        .run(redactedJson(receipt), this.#stamp(), key);
       // Confirming twice must not make the log claim the effect happened twice.
       if (changes === 0) return;
       this.#insertEvent(task.runId, task.taskId, `effect.${how}`, { key, receipt });

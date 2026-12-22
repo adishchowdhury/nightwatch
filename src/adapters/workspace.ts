@@ -2,7 +2,7 @@
  * Git work for one attempt. The repair worker sees only a directory of plain files. The Git
  * metadata lives beside it, so nothing the worker writes can change how Git runs.
  */
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { redact, tail } from "../domain/redact.ts";
 import type { DiffFile, LocalCheck, LocalCommand } from "../domain/types.ts";
@@ -11,6 +11,7 @@ import { UpstreamError } from "./ports.ts";
 
 const SHA = /^[0-9a-f]{40}$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const NETWORK_FAILURE = /could not resolve|couldn't connect|connection (refused|reset|timed out)|timed out|early eof|rpc failed|returned error: (429|5\d\d)/i;
 const GIT_TIMEOUT_MS = 120_000;
 /** How much of a repair diff is kept for review in the console. */
 const MAX_DIFF_CHARS = 60_000;
@@ -42,7 +43,7 @@ export class GitWorkspaces {
     this.#remote = remote;
   }
 
-  #env(extra: Record<string, string> = {}): Record<string, string> {
+  #env(extra: Record<string, string>, withToken: boolean): Record<string, string> {
     const env: Record<string, string> = {
       ...baseEnv(this.#root),
       GIT_CONFIG_NOSYSTEM: "1",
@@ -54,7 +55,7 @@ export class GitWorkspaces {
       const value = process.env[name];
       if (value) env[name] = value;
     }
-    if (this.#remote.token && this.#remote.url.startsWith("https://")) {
+    if (withToken && this.#remote.token && this.#remote.url.startsWith("https://")) {
       const basic = Buffer.from(`x-access-token:${this.#remote.token}`).toString("base64");
       env.GIT_CONFIG_COUNT = "1";
       env.GIT_CONFIG_KEY_0 = `http.${new URL(this.#remote.url).origin}/.extraheader`;
@@ -63,19 +64,43 @@ export class GitWorkspaces {
     return env;
   }
 
-  async #git(ws: Workspace, args: string[], env: Record<string, string> = {}): Promise<string> {
-    const result = await exec(["git", `--git-dir=${ws.gitDir}`, `--work-tree=${ws.files}`, "-c", "core.hooksPath=/dev/null", ...args], {
-      cwd: ws.files,
-      env: this.#env(env),
+  async #run(args: string[], options: { gitDir: string; workTree: string; env?: Record<string, string>; token?: boolean }) {
+    const fixed = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+    const argv = ["git", `--git-dir=${options.gitDir}`, `--work-tree=${options.workTree}`, ...fixed, ...args];
+    const result = await exec(argv, {
+      cwd: options.workTree,
+      env: this.#env(options.env ?? {}, options.token ?? false),
       timeoutMs: GIT_TIMEOUT_MS,
       maxOutput: 8_000_000
     });
     if (result.timedOut) throw new UpstreamError("timeout", `git ${args[0]} timed out`);
     if (result.code !== 0) {
       const token = this.#remote.token ? [this.#remote.token] : [];
-      throw new UpstreamError("rejected", `git ${args[0]} failed: ${tail(result.stderr.trim(), 600, token)}`);
+      const category = NETWORK_FAILURE.test(result.stderr) ? "unavailable" : "rejected";
+      throw new UpstreamError(category, `git ${args[0]} failed: ${tail(result.stderr.trim(), 600, token)}`);
     }
     return result.stdout;
+  }
+
+  /** Local commands on the attempt's own metadata. They never see the token. */
+  #git(ws: Workspace, args: string[], env: Record<string, string> = {}): Promise<string> {
+    return this.#run(args, { gitDir: ws.gitDir, workTree: ws.files, env });
+  }
+
+  /**
+   * A command that carries the token runs from a new, empty repository with a random name. Test
+   * code from an attempt could have rewritten that attempt's Git settings, so they are not read.
+   */
+  async #remoteGit(args: string[], objectsFrom?: string): Promise<string> {
+    mkdirSync(this.#root, { recursive: true });
+    const dir = mkdtempSync(join(this.#root, "net-"));
+    try {
+      await this.#run(["init", "--quiet"], { gitDir: dir, workTree: dir });
+      if (objectsFrom) writeFileSync(join(dir, "objects", "info", "alternates"), `${join(objectsFrom, "objects")}\n`);
+      return await this.#run(args, { gitDir: dir, workTree: dir, token: true });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   paths(attempt: string, headSha: string): Workspace {
@@ -90,11 +115,23 @@ export class GitWorkspaces {
     rmSync(ws.root, { recursive: true, force: true });
     mkdirSync(ws.files, { recursive: true });
     await this.#git(ws, ["init", "--quiet"]);
-    await this.#git(ws, ["fetch", "--quiet", "--no-tags", "--depth=1", this.#remote.url, ws.headSha]);
+    // The directory was just recreated, so nothing has had a chance to touch its settings.
+    await this.#run(["fetch", "--quiet", "--no-tags", "--depth=1", this.#remote.url, ws.headSha], {
+      gitDir: ws.gitDir,
+      workTree: ws.files,
+      token: true
+    });
     await this.#git(ws, ["update-ref", "HEAD", ws.headSha]);
     await this.#git(ws, ["read-tree", ws.headSha]);
     await this.#git(ws, ["checkout-index", "--all", "--force"]);
     return ws;
+  }
+
+  /** A repository planted inside the workspace could make Git run its settings. */
+  hasNestedGit(ws: Workspace): boolean {
+    return readdirSync(ws.files, { recursive: true, encoding: "utf8" }).some((path) =>
+      path.split("/").some((part) => part.toLowerCase() === ".git")
+    );
   }
 
   async headTree(ws: Workspace): Promise<string> {
@@ -170,9 +207,9 @@ export class GitWorkspaces {
     return requireSha(out.trim());
   }
 
-  async remoteBranchSha(ws: Workspace, branch: string): Promise<string | null> {
+  async remoteBranchSha(branch: string): Promise<string | null> {
     if (!BRANCH.test(branch)) throw new UpstreamError("malformed", "Unsafe branch name");
-    const out = await this.#git(ws, ["ls-remote", this.#remote.url, `refs/heads/${branch}`]);
+    const out = await this.#remoteGit(["ls-remote", this.#remote.url, `refs/heads/${branch}`]);
     const sha = out.split("\t")[0]?.trim();
     return sha ? requireSha(sha) : null;
   }
@@ -180,6 +217,6 @@ export class GitWorkspaces {
   /** Never forced: a branch that moved elsewhere makes this fail. */
   async push(ws: Workspace, commitSha: string, branch: string): Promise<void> {
     if (!BRANCH.test(branch)) throw new UpstreamError("malformed", "Unsafe branch name");
-    await this.#git(ws, ["push", "--quiet", this.#remote.url, `${requireSha(commitSha)}:refs/heads/${branch}`]);
+    await this.#remoteGit(["push", "--quiet", this.#remote.url, `${requireSha(commitSha)}:refs/heads/${branch}`], ws.gitDir);
   }
 }
