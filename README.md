@@ -130,13 +130,6 @@ Specifications: [PRD](docs/PRD.md) · [Architecture](docs/SRS_ARCHITECTURE.md) �
 [UI/UX](docs/UI_UX_SPEC.md) · [QA](docs/QA_EVIDENCE_SPEC.md) ·
 [Runbook](docs/BUILD_AND_DEMO_RUNBOOK.md) · [Master prompt](docs/MASTER_PROMPT.md)
 
-## Tools used
-
-- **Claude Code**: all product code and tests, the planning notes, the probes and repository
-  setup.
-- **Tirion**: none of the code so far. It is the runtime repair worker, not yet run with a model.
-- The specifications came from the project's build kit.
-
 ## License
 
 [MIT](LICENSE)
