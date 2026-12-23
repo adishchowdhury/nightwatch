@@ -142,10 +142,14 @@ async function watch(deps: Deps, task: Task): Promise<void> {
   const changed = previous?.status !== readiness.status || codes(previous) !== codes(readiness);
   deps.store.update(task.taskId, { readiness: { ...readiness, at: deps.now().toISOString() } });
   if (changed) {
+    const required = new Set(deps.config.repo.policy.requiredChecks.map((check) => `${check.appSlug}/${check.name}`));
     deps.store.record(task.runId, task.taskId, "readiness", {
       ...readiness,
       commitSha: inputs.candidate?.commitSha,
-      sonar: inputs.sonar
+      sonar: inputs.sonar,
+      checks: inputs.checks
+        .filter((check) => required.has(`${check.appSlug}/${check.name}`))
+        .map((check) => ({ name: check.name, appSlug: check.appSlug, conclusion: check.conclusion, url: check.url }))
     });
   }
 

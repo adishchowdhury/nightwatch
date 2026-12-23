@@ -1,4 +1,5 @@
 /** What the console shows. Every value is read from the ledger; a missing one stays missing. */
+import { createHash } from "node:crypto";
 import type { Verdict } from "../domain/readiness.ts";
 import { TERMINAL } from "../domain/transitions.ts";
 import type { LocalCheck, Mode, Reason, SonarVerdict, TaskStatus, WorkerReceipt } from "../domain/types.ts";
@@ -13,6 +14,8 @@ export interface RailStep {
   label: string;
   state: StepState;
   note: string;
+  /** True when the ledger holds a confirmed receipt for this step. */
+  receipt: boolean;
 }
 
 export interface TaskCard {
@@ -41,20 +44,57 @@ export interface EffectView {
   doneAt: string | null;
 }
 
+export interface DiffFileView {
+  path: string;
+  allowed: boolean;
+  added: number;
+  removed: number;
+}
+
+export interface AttemptView {
+  attempt: number;
+  startedAt: string;
+  lastStatus: TaskStatus;
+  current: boolean;
+}
+
+/** One required piece of evidence, and whether the ledger actually holds it. */
+export interface EvidenceSlot {
+  key: string;
+  label: string;
+  present: boolean;
+  detail: string;
+}
+
 export interface TaskView extends TaskCard {
   baseRef: string;
   baseSha: string;
+  policyVersion: string;
   admission: Reason[];
   worker: WorkerReceipt | null;
   patch: { admitted: boolean; reasons: Reason[]; files: string[]; text: string; truncated: boolean } | null;
+  diffFiles: DiffFileView[];
   localChecks: LocalCheck[];
+  baseline: LocalCheck[];
   reasons: Reason[];
   sonar: SonarVerdict | null;
+  checks: Array<{ name: string; appSlug: string; conclusion: string | null; url: string }>;
   effects: EffectView[];
+  attempts: AttemptView[];
+  evidence: EvidenceSlot[];
+  /** A checksum over the recorded evidence. A fingerprint for comparing, not a guarantee. */
+  capsuleHash: string;
   events: LedgerEvent[];
 }
 
 export type RunnerState = "active" | "stopped" | "offline" | "not_started";
+
+export interface IntegrationRow {
+  name: string;
+  state: "observed" | "not_observed" | "error";
+  detail: string;
+  at: string | null;
+}
 
 export interface ShiftView {
   repo: string;
@@ -64,6 +104,7 @@ export interface ShiftView {
   counts: { discovered: number; eligible: number; ready: number; needsPerson: number; inProgress: number };
   tasks: TaskCard[];
   recent: LedgerEvent[];
+  integrations: IntegrationRow[];
 }
 
 export interface BriefView extends ShiftView {
@@ -82,9 +123,15 @@ export interface PolicyView {
 
 const has = (task: Task, ...codes: string[]) => task.data.readiness?.reasons.some((r) => codes.includes(r.code)) ?? false;
 
-function rail(task: Task): RailStep[] {
+function rail(task: Task, receipts: ReadonlySet<string>): RailStep[] {
   const { data, status } = task;
-  const step = (key: RailStep["key"], label: string, state: StepState, note = ""): RailStep => ({ key, label, state, note });
+  const step = (key: RailStep["key"], label: string, state: StepState, note = "", receipt = false): RailStep => ({
+    key,
+    label,
+    state,
+    note,
+    receipt
+  });
   const denied = status === "DENIED";
   const off: StepState = TERMINAL.has(status) ? "skipped" : "pending";
 
@@ -95,7 +142,7 @@ function rail(task: Task): RailStep[] {
   // Name the worker that actually ran; only a real Tirion receipt is called Tirion.
   const repairLabel = data.worker?.worker === "tirion" ? "Tirion" : "Repair";
   const repair = data.worker
-    ? step("repair", repairLabel, data.worker.outcome === "completed" ? "done" : "failed", data.worker.worker)
+    ? step("repair", repairLabel, data.worker.outcome === "completed" ? "done" : "failed", data.worker.worker, receipts.has("repair"))
     : step("repair", repairLabel, status === "REPAIRING" ? "active" : off);
 
   const failedCheck = data.localChecks?.find((check) => check.status !== "passed");
@@ -105,11 +152,11 @@ function rail(task: Task): RailStep[] {
       : failedCheck
         ? step("local", "Local test", "failed", `${failedCheck.name} ${failedCheck.status}`)
         : data.localChecks?.length
-          ? step("local", "Local test", "done")
+          ? step("local", "Local test", "done", `${data.localChecks.length} passed`)
           : step("local", "Local test", status === "LOCAL_VERIFY" ? "active" : off);
 
   const candidate = data.candidate?.prNumber
-    ? step("candidate", "Candidate", "done", `#${data.candidate.prNumber}`)
+    ? step("candidate", "Candidate", "done", `#${data.candidate.prNumber}`, receipts.has("pull"))
     : step("candidate", "Candidate", status === "PUBLISH_INTENT" || status === "PUBLISHED" ? "active" : off);
 
   let sonar = step("sonar", "Sonar", off);
@@ -130,7 +177,7 @@ function rail(task: Task): RailStep[] {
   return [step("detect", "Detect", "done"), scope, repair, local, candidate, sonar, review];
 }
 
-export function card(task: Task, maxAttempts: number): TaskCard {
+export function card(task: Task, maxAttempts: number, receipts: ReadonlySet<string> = new Set()): TaskCard {
   const { observation, candidate, readiness, note, admission } = task.data;
   return {
     id: task.taskId,
@@ -148,8 +195,40 @@ export function card(task: Task, maxAttempts: number): TaskCard {
     verifiedAt: readiness?.at ?? null,
     note: note ?? (task.status === "DENIED" ? admission.map((r) => `${r.code}: ${r.detail}`).join(", ") : null),
     updatedAt: task.updatedAt,
-    rail: rail(task)
+    rail: rail(task, receipts)
   };
+}
+
+/** What the ledger shows about each outside system. Observation, never a live probe. */
+function integrations(events: readonly LedgerEvent[], tasks: readonly Task[]): IntegrationRow[] {
+  const last = (match: (event: LedgerEvent) => boolean) => events.findLast(match) ?? null;
+  const row = (name: string, found: LedgerEvent | null, detail: string, errorMatch?: (e: LedgerEvent) => boolean) => {
+    const error = errorMatch ? last(errorMatch) : null;
+    if (error && (!found || error.seq > found.seq)) {
+      return { name, state: "error" as const, detail: String((error.payload as { error?: string }).error ?? "error"), at: error.at };
+    }
+    return found
+      ? { name, state: "observed" as const, detail, at: found.at }
+      : { name, state: "not_observed" as const, detail: "nothing recorded", at: null };
+  };
+
+  const discovered = last((event) => event.type === "task.discovered");
+  const sonarRead = last((event) => event.type === "readiness");
+  const workerDone = tasks.findLast((task) => task.data.worker)?.data.worker ?? null;
+  const workerEvent = last((event) => event.type === "effect.performed" && JSON.stringify(event.payload).includes("repair"));
+  const checkpoint = last((event) => event.type === "workflow.resumed" || event.type === "effect.intent");
+
+  return [
+    row("GitHub", discovered, "pull requests read", (e) => e.type === "discovery.error"),
+    row("SonarQube", sonarRead, "verdict read", (e) => e.type === "discovery.findings_unavailable"),
+    {
+      name: "Repair worker",
+      state: workerDone ? "observed" : "not_observed",
+      detail: workerDone ? `${workerDone.worker}: ${workerDone.outcome}` : "no worker has run",
+      at: workerEvent?.at ?? null
+    },
+    row("Omega", checkpoint, "workflow steps journalled")
+  ];
 }
 
 export function shiftView(store: Store, config: Config): ShiftView {
@@ -163,7 +242,15 @@ export function shiftView(store: Store, config: Config): ShiftView {
       : events.at(-1)?.type === "run.stopped"
         ? "stopped"
         : "offline";
-  const cards = tasks.map((task) => card(task, config.repo.policy.maxAttempts));
+  const cards = tasks.map((task) => {
+    const receipts = new Set(
+      store
+        .effects(task.taskId)
+        .filter((effect) => effect.doneAt !== null)
+        .map((effect) => effect.kind)
+    );
+    return card(task, config.repo.policy.maxAttempts, receipts);
+  });
   return {
     repo: config.repo.fullName,
     run,
@@ -177,8 +264,69 @@ export function shiftView(store: Store, config: Config): ShiftView {
       inProgress: tasks.filter((t) => !TERMINAL.has(t.status) && t.status !== "READY_FOR_REVIEW").length
     },
     tasks: cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    recent: events.filter((event) => event.type !== "heartbeat").slice(-8).reverse()
+    recent: events.filter((event) => event.type !== "heartbeat").slice(-8).reverse(),
+    integrations: integrations(events, tasks)
   };
+}
+
+/** Counts added and removed lines per file from the stored unified diff. */
+export function diffFiles(text: string, allowed: readonly string[]): DiffFileView[] {
+  const files: DiffFileView[] = [];
+  let current: DiffFileView | null = null;
+  for (const line of text.split("\n")) {
+    const header = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
+    if (header) {
+      const path = header[2]!;
+      current = { path, allowed: allowed.includes(path), added: 0, removed: 0 };
+      files.push(current);
+    } else if (current && line.startsWith("+") && !line.startsWith("+++")) current.added += 1;
+    else if (current && line.startsWith("-") && !line.startsWith("---")) current.removed += 1;
+  }
+  return files;
+}
+
+function attempts(events: readonly LedgerEvent[], task: Task): AttemptView[] {
+  const seen = new Map<number, AttemptView>();
+  for (const event of events) {
+    if (event.type !== "task.transition") continue;
+    const payload = event.payload as { to?: string; attempt?: number };
+    const ordinal = payload.attempt ?? 1;
+    const existing = seen.get(ordinal);
+    if (existing) existing.lastStatus = (payload.to ?? existing.lastStatus) as TaskStatus;
+    else {
+      seen.set(ordinal, {
+        attempt: ordinal,
+        startedAt: event.at,
+        lastStatus: (payload.to ?? task.status) as TaskStatus,
+        current: false
+      });
+    }
+  }
+  const list = [...seen.values()].sort((a, b) => a.attempt - b.attempt);
+  const latest = list.at(-1);
+  if (latest) latest.current = true;
+  return list;
+}
+
+function evidenceSlots(task: Task, sonar: SonarVerdict | null, required: number): EvidenceSlot[] {
+  const { worker, patch, localChecks, candidate, readiness } = task.data;
+  const checksReported = (readiness?.reasons ?? []).every(
+    (reason) => !["check_not_reported", "check_running", "no_required_checks_configured"].includes(reason.code)
+  );
+  const slot = (key: string, label: string, present: boolean, detail: string): EvidenceSlot => ({ key, label, present, detail });
+  return [
+    slot("worker", "Repair receipt", worker?.outcome === "completed", worker ? worker.outcome : "no worker has run"),
+    slot("patch", "Patch admitted", patch?.admitted === true, patch ? (patch.admitted ? "within policy" : "refused") : "no diff"),
+    slot(
+      "local",
+      "Local checks",
+      (localChecks?.length ?? 0) > 0 && (localChecks ?? []).every((check) => check.status === "passed"),
+      localChecks?.length ? `${localChecks.filter((c) => c.status === "passed").length} of ${localChecks.length} passed` : "not run"
+    ),
+    slot("candidate", "Candidate published", Boolean(candidate?.prNumber), candidate?.prNumber ? `#${candidate.prNumber}` : "none"),
+    slot("checks", "Required checks", Boolean(candidate) && checksReported, `${required} required`),
+    slot("sonar", "Quality gate", sonar?.status === "OK" && sonar.sha === candidate?.commitSha, sonar?.status ?? "not read")
+  ];
 }
 
 export function taskView(store: Store, config: Config, taskId: string): TaskView | null {
@@ -186,18 +334,45 @@ export function taskView(store: Store, config: Config, taskId: string): TaskView
   if (!task) return null;
   const events = store.events(task.runId).filter((event) => event.taskId === taskId);
   const lastReadiness = events.findLast((event) => event.type === "readiness");
-  const { observation, admission, worker, patch, localChecks, readiness } = task.data;
+  const payload = lastReadiness?.payload as { sonar?: SonarVerdict; checks?: TaskView["checks"] } | undefined;
+  const { observation, admission, worker, patch, localChecks, baseline, readiness, candidate } = task.data;
+  const effects = store.effects(taskId);
+  const receipts = new Set(effects.filter((effect) => effect.doneAt !== null).map((effect) => effect.kind));
+  const sonar = payload?.sonar ?? null;
+  const evidence = evidenceSlots(task, sonar, config.repo.policy.requiredChecks.length);
+  const hash = createHash("sha256")
+    .update(
+      JSON.stringify({
+        task: taskId,
+        head: task.headSha,
+        base: observation.pull.baseSha,
+        commit: candidate?.commitSha ?? null,
+        tree: patch?.treeSha ?? null,
+        worker: worker?.outcome ?? null,
+        checks: (localChecks ?? []).map((check) => [check.name, check.status, check.treeSha]),
+        sonar: sonar ? [sonar.status, sonar.sha] : null,
+        policy: config.repo.policy.version
+      })
+    )
+    .digest("hex");
   return {
-    ...card(task, config.repo.policy.maxAttempts),
+    ...card(task, config.repo.policy.maxAttempts, receipts),
     baseRef: observation.pull.baseRef,
     baseSha: observation.pull.baseSha,
+    policyVersion: config.repo.policy.version,
     admission,
     worker: worker ?? null,
     patch: patch ?? null,
+    diffFiles: patch ? diffFiles(patch.text, patch.files) : [],
     localChecks: localChecks ?? [],
+    baseline: baseline ?? [],
     reasons: readiness?.reasons ?? [],
-    sonar: (lastReadiness?.payload as { sonar?: SonarVerdict } | undefined)?.sonar ?? null,
-    effects: store.effects(taskId).map(({ key, kind, intentAt, doneAt }) => ({ key, kind, intentAt, doneAt })),
+    sonar,
+    checks: payload?.checks ?? [],
+    effects: effects.map(({ key, kind, intentAt, doneAt }) => ({ key, kind, intentAt, doneAt })),
+    attempts: attempts(events, task),
+    evidence,
+    capsuleHash: hash,
     events
   };
 }

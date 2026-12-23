@@ -37,6 +37,7 @@
     "build": "vite build",
     "console": "node --disable-warning=ExperimentalWarning src/server/main.ts",
     "dev": "npm run build && npm run console",
-    "demo:console": "vite build && node --disable-warning=ExperimentalWarning src/demo/console.ts"
+    "demo:console": "vite build && node --disable-warning=ExperimentalWarning src/demo/console.ts",
+    "build:demo": "VITE_API_EXT=.json VITE_STATIC_DEMO=1 vite build && node --disable-warning=ExperimentalWarning src/demo/static-site.ts dist/web"
   }
 }

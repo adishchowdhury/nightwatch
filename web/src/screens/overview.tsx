@@ -1,7 +1,17 @@
 import { useState } from "react";
 import type { LedgerEvent } from "../../../src/storage/store.ts";
 import type { ShiftView, TaskCard } from "../../../src/server/views.ts";
-import { Metric, ModeBadge, ProofRail, RunnerBadge, Sha, StatusPill, TaskTable, Time } from "../components.tsx";
+import {
+  IntegrationHealth,
+  Metric,
+  ModeBadge,
+  ProofRail,
+  RunnerBadge,
+  Sha,
+  StatusPill,
+  TaskTable,
+  Time
+} from "../components.tsx";
 
 export function EventList({ events, now }: { events: LedgerEvent[]; now: number }) {
   if (events.length === 0) return <p className="empty">No events yet.</p>;
@@ -25,6 +35,9 @@ export function CommandCenter({ shift, now }: { shift: ShiftView; now: number })
         <h1>No shift has started</h1>
         <p>Check the setup, then start one from a terminal. This console only reads.</p>
         <pre>npm run preflight{"\n"}npm run runner -- start</pre>
+        <p>
+          <a href="#/policy">What NIGHTWATCH is allowed to do</a>
+        </p>
       </section>
     );
   }
@@ -59,7 +72,17 @@ export function CommandCenter({ shift, now }: { shift: ShiftView; now: number })
           hint={measures ? `largest gap ${measures.largestGapMinutes} min` : "no events"}
         />
       </div>
-      {focus ? <Focus task={focus} /> : <p className="panel empty">No failing pull request has been found.</p>}
+      {focus ? (
+        <Focus task={focus} />
+      ) : (
+        <section className="panel">
+          <p className="empty">No eligible pull request found.</p>
+          <p className="muted">
+            Last event <Time at={shift.runner.lastEventAt} now={now} />. <a href="#/policy">Check the policy</a> if you
+            expected one.
+          </p>
+        </section>
+      )}
       <div className="columns">
         <section className="panel">
           <h2>Rescue queue</h2>
@@ -72,6 +95,11 @@ export function CommandCenter({ shift, now }: { shift: ShiftView; now: number })
           <a href="#/ledger">Full ledger</a>
         </section>
       </div>
+      <section className="panel">
+        <h2>Integration health</h2>
+        <p className="muted">Observed from the ledger. The console does not probe these services.</p>
+        <IntegrationHealth rows={shift.integrations} now={now} />
+      </section>
     </>
   );
 }
@@ -87,8 +115,15 @@ function Focus({ task }: { task: TaskCard }) {
       </div>
       <ProofRail steps={task.rail} />
       <p className="facts">
-        Source <Sha value={task.headSha} /> Candidate <Sha value={task.commitSha} /> Attempt {task.attempt} of{" "}
-        {task.maxAttempts}
+        <span>
+          Source <Sha value={task.headSha} />
+        </span>
+        <span>
+          Candidate <Sha value={task.commitSha} />
+        </span>
+        <span>
+          Attempt {task.attempt} of {task.maxAttempts}
+        </span>
       </p>
       {task.note && <p className="note">{task.note}</p>}
       <a className="button" href={`#/tasks/${task.id}`}>
@@ -100,7 +135,11 @@ function Focus({ task }: { task: TaskCard }) {
 
 const TABS: Array<[string, string, (task: TaskCard) => boolean]> = [
   ["all", "All", () => true],
-  ["progress", "In progress", (t) => !["READY_FOR_REVIEW", "DENIED", "NEEDS_HUMAN", "FAILED", "STALE", "EXHAUSTED", "CANCELLED"].includes(t.status)],
+  [
+    "progress",
+    "In progress",
+    (t) => !["READY_FOR_REVIEW", "DENIED", "NEEDS_HUMAN", "FAILED", "STALE", "EXHAUSTED", "CANCELLED"].includes(t.status)
+  ],
   ["ready", "Ready", (t) => t.status === "READY_FOR_REVIEW"],
   ["person", "Needs a person", (t) => ["NEEDS_HUMAN", "FAILED", "EXHAUSTED"].includes(t.status)],
   ["denied", "Denied", (t) => t.status === "DENIED"],
@@ -137,6 +176,7 @@ export function RescueDesk({ shift, now }: { shift: ShiftView; now: number }) {
           placeholder="Search number, title or SHA"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => event.key === "Escape" && setQuery("")}
         />
         <div className="tabs" role="group" aria-label="Filter by state">
           {TABS.map(([key, label, matches]) => (
@@ -147,7 +187,23 @@ export function RescueDesk({ shift, now }: { shift: ShiftView; now: number }) {
         </div>
       </div>
       <section className="panel">
-        <TaskTable tasks={tasks} now={now} />
+        {tasks.length === 0 && shift.tasks.length > 0 ? (
+          <p className="empty">
+            Nothing matches.{" "}
+            <button
+              type="button"
+              className="linklike"
+              onClick={() => {
+                setTab("all");
+                setQuery("");
+              }}
+            >
+              Clear the filters
+            </button>
+          </p>
+        ) : (
+          <TaskTable tasks={tasks} now={now} />
+        )}
       </section>
     </>
   );

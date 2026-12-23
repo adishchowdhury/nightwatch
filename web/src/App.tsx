@@ -70,6 +70,12 @@ export function Shell({ page, data, now, error, observedAt }: ShellProps) {
             Data read <Time at={observedAt} now={now} />
           </span>
         </header>
+        {STATIC_DEMO && (
+          <p className="banner verdict-stale" role="note">
+            Static demo: a frozen sample shift, published as files. Nothing is running, and no repair here was made by
+            Tirion.
+          </p>
+        )}
         {error && (
           <p className="banner verdict-stale" role="status">
             Cannot reach the console server ({error}). What is shown is the last data read.
@@ -81,8 +87,14 @@ export function Shell({ page, data, now, error, observedAt }: ShellProps) {
   );
 }
 
+/** Vite fills these in at build time; under Node they are simply absent. */
+const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+/** The static demo serves the same payloads as files, so the paths carry an extension. */
+const EXT = env.VITE_API_EXT ?? "";
+export const STATIC_DEMO = env.VITE_STATIC_DEMO === "1";
+
 async function read<T>(path: string): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`);
+  const response = await fetch(`/api/v1/${path}${EXT}`);
   if (!response.ok) throw new Error(`${response.status}`);
   return (await response.json()) as T;
 }
@@ -126,10 +138,11 @@ export function App() {
       if (current) setNow(Date.now());
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), REFRESH_MS);
+    // Nothing changes in a frozen snapshot, so do not poll it.
+    const timer = STATIC_DEMO ? null : setInterval(() => void refresh(), REFRESH_MS);
     return () => {
       current = false;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
     };
   }, [route.page, route.id]);
 

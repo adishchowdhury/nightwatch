@@ -48,6 +48,20 @@ Open the operator console on http://127.0.0.1:4173:
 npm run demo:console
 ```
 
+## The console as a static demo
+
+The console reads a local SQLite ledger over a local-only API, so the live one cannot run on a
+serverless host. What can is a **frozen snapshot**: the build runs a sample shift and writes each
+API payload as a file beside the page, so the same React app runs with no server.
+
+```bash
+npm run build:demo
+```
+
+That writes `dist/web`, which any static host serves. `vercel.json` already points Vercel at it,
+so importing the repository needs no settings and no environment variables. The page carries a
+banner saying it is a frozen sample, nothing is running, and no repair in it came from Tirion.
+
 ## Running it for real
 
 1. Copy `nightwatch.config.example.json` to `nightwatch.config.json` and edit it. Use only a
