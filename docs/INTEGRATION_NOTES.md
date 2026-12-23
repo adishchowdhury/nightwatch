@@ -11,11 +11,12 @@ preflight. Only rows marked **verified** were run. Everything else is open.
 | Omega 1.9.0 (workflow, checkpoint, tool journal, CLI runner) | **verified, model-free** | probes below |
 | Omega agent roles and handoffs | **not verified** | exports exist; needs a model provider |
 | Omega schedules | **not verified** | exports exist |
-| Tirion CLI | **not installed, not verified** | installer not run here; headless flags read from the official docs |
+| Tirion CLI | **installed; no successful run** | 0.6.0.998, release signature verified by the installer. The headless flags the adapter passes are accepted; with no provider it returns a `failed` result record |
 | SonarQube Cloud | **not verified against a project** | public API description read; no project exists yet |
 | GitHub app repo | **verified** | `adishchowdhury/nightwatch`, public, created 2026-12-22T17:33:05Z, numeric id 1507504477 |
 | Demo target repo | **not set up** | |
-| Branch protection, CI, quality gate | **not set up** | |
+| CI on the app repo | **build job verified** | typecheck, lint and tests passed on GitHub's runners |
+| Branch protection, quality gate | **not set up** | the `sonar` job fails until `SONAR_TOKEN` exists |
 | Official rules and judging page | **read** | see below |
 
 ## Official rules (read 2026-12-22 from wemakedevs.org/hackathons/nightshift and /rules)
@@ -32,7 +33,14 @@ The deadline (Dec 23, 11:59 PM IST), the 6-hour unattended run, the 3-minute vid
 - Answering a question from the agents during the run counts as touching them.
 - Faked logs, staged demos or recycled projects mean disqualification.
 
-## Tirion headless (documented at tirioncode.com/reference, not run)
+## Tirion headless (documented at tirioncode.com/reference; success path never run)
+
+Observed with no provider configured (exit 1): a JSON object with `schema_version`,
+`outcome.status`, `exit_code`, `exit_classification`, `tools`, `permissions`, `usage`,
+`model_steps`, `sandbox_degraded`, `approval_bypass` and `error`. The adapter counts a run as
+completed only with exit 0, `outcome.status: "completed"` and both flags false.
+
+A cloud session cannot store an Anthropic API key as a network secret.
 
 `tirion --prompt -` reads the prompt from stdin. `--cd DIR`, `--format result-json`,
 `--result-file FILE`, `--timeout SECONDS`, `--max-model-requests N`, `--no-subagents`,
@@ -139,10 +147,9 @@ and `$HOME/.tirion`), so overriding `HOME` may sign the worker out. Check this f
 
 ## Open items, in order
 
-1. Tirion: install, sign in, `tirion --version`, `tirion --help`, one headless edit in a
-   throwaway directory. Compare the real flags and result schema with the section above.
-2. A model provider for the Omega agent roles (handoffs need one). A scripted model does not
-   count for a live run.
+1. Tirion: sign in and make one headless edit in a throwaway directory. Check the success
+   record against the adapter in `src/adapters/tirion.ts`.
+2. GitHub: run `npm run preflight` and one rescue against the demo target.
 3. SonarQube Cloud: confirm PR analysis works on your plan and that the PR list returns the
    candidate's commit SHA.
 4. A machine that stays awake and online for at least 6h30m. This cloud container does not

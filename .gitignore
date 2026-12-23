@@ -15,3 +15,5 @@ coverage/
 
 # Only sanitized, inspected evidence is committed under runs/
 runs/**/raw/
+nightwatch.config.json
+dist/
